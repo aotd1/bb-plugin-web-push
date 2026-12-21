@@ -28,7 +28,7 @@ import {
   sealRecord,
   vapidJwt,
 } from "../src/webpush.ts";
-import { endpointProblem, subscriptionFrom, subscriptionProblem } from "../src/store.ts";
+import { endpointProblem, subscriptionFrom, subscriptionProblem, testingChannelProblem } from "../src/store.ts";
 import { SERVICE_WORKER_SOURCE } from "../src/sw-source.ts";
 import { createWebPush } from "../src/server.ts";
 import { fakeBb } from "./fakes.ts";
@@ -166,6 +166,20 @@ test("Q3 B: every push pads to ONE plaintext size and ONE ciphertext size", () =
   assert.equal(a.body.length, b.body.length, "the push service sees one size for every alert");
   assert.equal(a.body.length, 86 + RECORD_BYTES + 16);
   assert.throws(() => padPlaintext(Buffer.alloc(RECORD_BYTES)), /does not fit/);
+});
+
+test("a testing push channel is named, so a probe run there is a skip and not a red", () => {
+  // Measured on the CI runner 2026-12-21: the preprod sender, 410 on a 20-second-old
+  // subscription, then 200 with no notification — and the day before, delivered.
+  const sentence = testingChannelProblem("https://fcm.googleapis.com/preprod/wp/fIwCEIDEstg:APA91bGm21");
+  assert.match(String(sentence), /preprod/);
+  assert.match(String(sentence), /fcm\.googleapis\.com/);
+  // A real production endpoint is not a testing channel, and neither is a host we do not know.
+  assert.equal(testingChannelProblem("https://fcm.googleapis.com/wp/abc"), null);
+  assert.equal(testingChannelProblem("https://jmt17.google.com/fcm/send/abc"), null);
+  assert.equal(testingChannelProblem("https://web.push.apple.com/QGx"), null);
+  assert.equal(testingChannelProblem("https://evil.example/preprod/wp/x"), null);
+  assert.equal(testingChannelProblem(undefined), null);
 });
 
 test("Q6 A: an endpoint is https on a known push service, or it is refused", () => {

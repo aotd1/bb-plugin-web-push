@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createWebPush, TEST_MESSAGE } from "../src/server.ts";
+import { testingChannelProblem } from "../src/store.ts";
 import { fakeBb } from "./fakes.ts";
 
 const CHROMIUM_CANDIDATES = [
@@ -240,6 +241,27 @@ async function main(): Promise<number> {
     endpoint: subscribed.subscription.endpoint,
     subscribed: subscribed.subscribed,
   };
+  // THE CHANNEL THIS BROWSER USES, before anything is asserted about it. A runner image whose
+  // Chromium carries the staging sender hands out fcm.googleapis.com/preprod/... endpoints: the
+  // POST is then accepted (or refused 410 seconds later) by a sandbox that never delivers to the
+  // browser, and this probe would report a red that says nothing about the plugin, on a job whose
+  // whole value is that its green means something. So a testing channel is a SKIP that names the
+  // host — and PC_WEBPUSH_PROBE=required, which exists for exactly this distinction, makes it a
+  // failure instead. Production endpoints keep every check below.
+  const testingChannel = testingChannelProblem(subscribed.subscription.endpoint);
+  if (testingChannel !== null) {
+    result["the push channel this browser registered against"] = { testing: true, why: testingChannel };
+    console.log(JSON.stringify(result, null, 2));
+    child.kill("SIGKILL");
+    server.close();
+    if (process.env.PC_WEBPUSH_PROBE === "required") {
+      console.error("probe: " + testingChannel + ", and PC_WEBPUSH_PROBE=required");
+      return 2;
+    }
+    console.log("probe: SKIP — " + testingChannel);
+    return 0;
+  }
+
   let failures = 0;
   const check = (name: string, ok: boolean, detail?: unknown) => {
     result[name] = ok ? "ok" : { failed: true, detail };
