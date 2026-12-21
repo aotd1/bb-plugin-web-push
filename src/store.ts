@@ -35,6 +35,30 @@ export function endpointProblem(endpoint: unknown): string | null {
   return null;
 }
 
+/** A sentence when this endpoint belongs to a TEST push channel, null when it is a real one.
+ *
+ * Measured 2026-12-21 on the CI runner, twice in one night: Chromium there registers against
+ * `fcm.googleapis.com/preprod/wp/...` — Google's staging sender — and the sandbox answers the first
+ * POST either 410 Gone twenty seconds after the subscription was minted, or 200 with nothing ever
+ * delivered to the browser. The same host happened to deliver on 2026-12-19, which is what makes it
+ * a flake rather than a bug in this plugin. The subscription is still a legitimate one (the
+ * allowlist keeps it); what it cannot do is prove the channel, so the probe — the one caller that
+ * means to prove it — has to name the reason instead of reporting a red the plugin did not cause. */
+export function testingChannelProblem(endpoint: unknown): string | null {
+  if (typeof endpoint !== "string") return null;
+  let url: URL;
+  try {
+    url = new URL(endpoint.trim());
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  const known = KNOWN_PUSH_HOSTS.some((suffix) => host === suffix || host.endsWith("." + suffix));
+  if (!known) return null;
+  if (!url.pathname.toLowerCase().startsWith("/preprod/")) return null;
+  return "the browser registered against " + host + "'s preprod (testing) sender, not the service production uses: a run there cannot prove delivery";
+}
+
 /** null when the two keys are the shapes RFC 8291 needs. */
 export function keysProblem(value: unknown): string | null {
   if (value === null || typeof value !== "object") return "a subscription is an object";
